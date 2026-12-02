@@ -181,6 +181,10 @@ toolchains are pinned as on the release branch of the base, `tokio-1.54.x`:
 | test tokio full --unstable (aarch64) | `full,test-util,external-io-probe` under `tokio_unstable` on a native arm64 runner, Rust 1.99 | none: upstream covers aarch64 with emulated cross tests |
 | loom | `loom_current_thread`, `runtime::time` and `runtime::io`, with `full,external-io-probe` | `loom.yml` current-thread and time-driver jobs, which use `full` |
 | features | `cargo hack check --feature-powerset --depth 2` on the tokio crate with cargo-hack 0.6.46, in the three configurations of upstream | `ci.yml` features, which checks every crate |
+| semver | cargo-semver-checks 0.51.0 on the tokio crate against the base release, with `full,test-util` and with `external-io-probe` added | `ci.yml` semver, which compares with the newest release and also checks the other crates |
+| check-external-types | cargo-check-external-types 0.3.0 with `nightly-2025-08-06`, with the features of the upstream Linux run and `external-io-probe` | `ci.yml` check-external-types (Linux) |
+| miri-lib, miri-test, miri-doc | the unit, integration and doc tests of tokio under Miri with `nightly-2026-08-17` and `external-io-probe`, except the `rt_external_io` tests listed below | `ci.yml` miri-lib, miri-test and miri-doc |
+| asan | the tests of every crate under AddressSanitizer with `nightly-2025-10-12` and `external-io-probe` | `ci.yml` asan |
 | stress test | `simple_echo_tcp` under Valgrind | `stress-test.yml` |
 | valgrind | `test-mem` and `test-process-signal` under Valgrind | `ci.yml` valgrind |
 | test hyper, test Quinn | hyper v1.13.0 and Quinn 0.11.12, after checking that every crate resolves tokio to this repository | `ci.yml` test-hyper and test-quinn (Linux), which take the nearest tag and do not check where tokio resolves |
@@ -190,6 +194,23 @@ toolchains are pinned as on the release branch of the base, `tokio-1.54.x`:
 `cargo nextest run` and `cargo test --doc`. Upstream advisories are left to the
 nightly workflow because they change from day to day.
 
+miri-test skips the `rt_external_io` tests that cannot pass under Miri yet,
+and the workflow lists them:
+
+- Miri reports a Stacked Borrows violation in
+  `RegistrationSet::remove_external`, which the first external I/O patch adds,
+  and which a socket reaches when it is retired, detached or fails to register.
+  The function passes the linked list a pointer made from a shared reference,
+  and the list turns it back into the `Arc` that it drops. AddressSanitizer
+  still runs these tests. Once the patch is fixed, run them under Miri again.
+- `udp_socket_round_trip` opens a UDP socket, and
+  `a_reset_connection_reports_the_error` sets `SO_LINGER`, which Miri does not
+  support.
+- `ticks_report_the_next_timer` expects a 50 ms timer to be pending after the
+  first tick, and Miri runs too slowly for that.
+  `readiness_is_delivered_again_after_would_block` sends 16 MiB each way, which
+  takes Miri more than 15 minutes.
+
 These upstream jobs are not mirrored. Add the matching job in the pull request
 whose patch changes what it covers:
 
@@ -198,13 +219,12 @@ whose patch changes what it covers:
 | The Windows and macOS runs of the mirrored jobs; `cross-check`, `cross-check-tier3`, `cross-test-*`, `no-atomic-u64-*`, `wasm32-*`, `freebsd-*`, `check-redox`, `x86_64-fortanix-unknown-sgx` | APISIX runs on Linux x86-64 and arm64 |
 | `loom-sync`, `loom-blocking`, `loom-multi-thread` and `loom-util` in `loom.yml` | no patch changes `tokio::sync`, the blocking pool, the multi-thread scheduler or tokio-util yet |
 | `loom-compile` | the loom jobs build every loom test |
+| The second step of `semver`, which checks the other crates | upstream skips it on `tokio-1.x` branches, and no patch changes another crate |
 | `test-workspace-all-features`, `test-workspace-all-features-panic-abort` | they test every crate with `full,test-util`, which the tokio test jobs cover for tokio; add them with a patch that changes another crate |
 | `test-integration-tests-per-feature` | it covers the features of `tests-integration` and `tests-build`; add it with a patch that changes them |
 | `minimal-versions` | it checks the minimal versions of the dependencies; add it with a patch that adds or changes a dependency |
 | `test-parking_lot`, `test-sharded-blocking-queue`, `check-unstable-mt-counters`, `test-unstable-taskdump` | they cover configurations that APISIX does not enable |
 | The `io-uring` run of `test-unstable`; `get-latest-kernel-version`, `test-io-uring-on-specific-kernel-versions` | APISIX does not use io-uring (see [What the line carries](#what-the-line-carries)); clippy, docs, minrust and features still build it |
-| `miri-lib`, `miri-test`, `miri-doc`, `asan` | add them with the first patch that adds unsafe code |
-| `semver`, `check-external-types` | add them with the first patch that changes the public API |
 | `check-fuzzing`, `check-spelling`, `check-readme` | they check upstream files that this line does not change |
 
 [`apisix-nightly.yml`](../.github/workflows/apisix-nightly.yml) runs every day
