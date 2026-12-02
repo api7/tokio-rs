@@ -43,6 +43,27 @@ tokio = { git = "https://github.com/api7/tokio-rs", tag = "apisix-1.54.1-p1" }
 - Never depend on `dev` or another branch. A base switch rewrites the branch,
   and the locked commit may no longer be fetchable.
 
+## What the line carries
+
+APISIX embeds Tokio in every NGINX worker, and the NGINX event loop drives it.
+The `tokio` patches of the line add the external I/O mode that this needs:
+`Builder::build_local_with_external_io`, `LocalRuntime::external_io_tick` and
+the `tokio::runtime::external_io` module, behind the experimental
+`external-io-probe` feature. Tokio registers its sockets with a backend that
+the host implements, the host waits for their readiness in its own event loop,
+and it runs the runtime in bounded ticks.
+
+- The patches are `Upstream-Status: Pending tokio-rs/tokio#5926`, the upstream
+  issue that asks for I/O backends that users supply. They have not been
+  proposed upstream yet.
+- tokio-rs/tokio#8479 is not the upstream submission of these patches. It is a
+  different upstream design: `EventLoop` and `LocalEventLoop`, which the host
+  ticks while it watches the epoll file descriptor of Tokio's own I/O driver,
+  so that Tokio keeps registering its sockets itself. APISIX is evaluating it.
+  The patches are dropped when APISIX moves to it or to another upstream
+  host-driven runtime, or when the base provides an equivalent external I/O
+  backend, as their `Drop-When` trailers say.
+
 ## Patch rules
 
 Every commit after `BASE_COMMIT` is a patch. The
@@ -101,13 +122,15 @@ Every commit after `BASE_COMMIT` is a patch. The
 For example:
 
 ```text
-feat(tokio): let a host drive the current-thread runtime
+feat(tokio): add a host-driven external I/O mode to `LocalRuntime`
 
-A host event loop that owns waiting needs to run a bounded batch of
-tasks and learn the next timer deadline, instead of blocking in park.
+A server that embeds Tokio, such as an Nginx worker, already runs an
+event loop: it waits for socket readiness and timers itself, and its
+thread cannot block in a runtime's own `epoll_wait`. Let such a host
+drive a current-thread `LocalRuntime` instead.
 
-Upstream-Status: Pending tokio-rs/tokio#8479
-Drop-When: the base provides an equivalent host-driven API
+Upstream-Status: Pending tokio-rs/tokio#5926
+Drop-When: APISIX moves to an upstream host-driven runtime such as tokio-rs/tokio#8479, or the base provides an equivalent external I/O backend
 ```
 
 Run the lint locally before pushing:
