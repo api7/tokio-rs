@@ -201,9 +201,10 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # The external-io-probe run tests the features that the patches add,
-        # in the configuration of the APISIX runtime build.
-        extra_features: ["", "io-uring", "external-io-probe"]
+        # APISIX does not use io-uring, so its run of upstream is left out
+        # (apisix/README.md#what-the-line-carries). The external-io-probe run
+        # tests the features that the patches add.
+        extra_features: ["", "external-io-probe"]
     env:
       RUSTFLAGS: --cfg tokio_unstable -Dwarnings
       RUSTDOCFLAGS: --cfg tokio_unstable
