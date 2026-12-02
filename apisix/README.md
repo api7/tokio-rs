@@ -256,8 +256,9 @@ whose patch changes what it covers:
 from the default branch:
 
 - **canary** replays the series onto upstream `master` with
-  [`canary.sh`](scripts/canary.sh), then checks and tests the tokio crate with
-  the newest stable toolchain. It skips backports, and drops later changes to
+  [`canary.sh`](scripts/canary.sh), then checks the tokio crate with all
+  features and tests it with `full,test-util` and the features that the
+  patches add, with the newest stable toolchain. It skips backports, and drops later changes to
   files that only those backports added and `master` lacks, such as the
   1.54.x lockfile. A conflict or a failing test means an upstream
   change affects a patch: open an issue and resolve it before the next base
