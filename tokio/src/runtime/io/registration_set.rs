@@ -127,7 +127,8 @@ impl RegistrationSet {
     #[cfg(all(feature = "external-io-probe", target_os = "linux"))]
     pub(super) unsafe fn remove_external(&self, synced: &mut Synced, io: &Arc<ScheduledIo>) {
         if !synced.is_shutdown {
-            let io = NonNull::from(&**io);
+            // SAFETY: Pointers into an Arc are never null.
+            let io = unsafe { NonNull::new_unchecked(Arc::as_ptr(io).cast_mut()) };
             // SAFETY: the caller guarantees that `io` is part of this list and
             // removed once. Unlike a Mio registration, its address was never
             // used as an event token, so it can be released right away.
