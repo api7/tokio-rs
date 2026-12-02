@@ -165,7 +165,9 @@ apisix/scripts/check-series.sh --verify-upstream
 into, and pushes to, `dev` and `apisix/**`. Upstream `ci.yml` and `loom.yml`
 only run on `master` and `tokio-*.x`, so these jobs mirror the subset that
 APISIX depends on. The commands follow upstream `ci.yml` at the base, and the
-toolchains are pinned as on the release branch of the base, `tokio-1.54.x`:
+toolchains are pinned as on the release branch of the base, `tokio-1.54.x`.
+The Linux x86-64 jobs run on Ubicloud runners, `ubicloud-standard-4`, and the
+arm64 job on the GitHub-hosted `ubuntu-24.04-arm` runner:
 
 | Job | What it runs | Upstream counterpart |
 |---|---|---|
@@ -326,6 +328,8 @@ These settings live outside the repository and need an administrator:
 - Tag ruleset for `apisix-*`: only maintainers create them; nobody updates or
   deletes them.
 - Pull requests: allow rebase merging only.
+- Runners: the Ubicloud GitHub App has access to this repository, so that the
+  `ubicloud-standard-4` jobs of `apisix-ci.yml` get runners.
 - Actions: enable workflows in this fork, and disable the upstream workflows
   that the APISIX workflows replace:
   - `CI` and `Loom` only run on `master` and `tokio-*.x`. `apisix-ci.yml`

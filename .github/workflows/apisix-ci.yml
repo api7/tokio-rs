@@ -12,6 +12,10 @@
 # Throughout, toolchains come from rustup and Valgrind from the Ubuntu archive
 # instead of the third-party actions that upstream uses, and nothing is cached,
 # so the only action is actions/checkout, pinned by commit.
+#
+# The Linux x86-64 jobs run on Ubicloud runners (ubicloud-standard-4) instead
+# of the GitHub-hosted ubuntu-latest, like the upstream workflows did on dev
+# before this line. The arm64 job stays on the GitHub-hosted arm runner.
 name: APISIX CI
 
 on:
@@ -66,7 +70,7 @@ defaults:
 jobs:
   series:
     name: patch series
-    runs-on: ubuntu-latest
+    runs-on: ubicloud-standard-4
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -84,7 +88,7 @@ jobs:
 
   fmt:
     name: fmt
-    runs-on: ubuntu-latest
+    runs-on: ubicloud-standard-4
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -101,7 +105,7 @@ jobs:
 
   clippy:
     name: clippy
-    runs-on: ubuntu-latest
+    runs-on: ubicloud-standard-4
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -130,7 +134,7 @@ jobs:
 
   docs:
     name: docs
-    runs-on: ubuntu-latest
+    runs-on: ubicloud-standard-4
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -147,7 +151,7 @@ jobs:
 
   minrust:
     name: minrust
-    runs-on: ubuntu-latest
+    runs-on: ubicloud-standard-4
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -162,7 +166,7 @@ jobs:
 
   deny:
     name: cargo deny
-    runs-on: ubuntu-latest
+    runs-on: ubicloud-standard-4
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -178,7 +182,7 @@ jobs:
 
   basics:
     name: basic checks
-    runs-on: ubuntu-latest
+    runs-on: ubicloud-standard-4
     needs: [series, fmt, clippy, docs, minrust]
     steps:
       - run: exit 0
@@ -186,7 +190,7 @@ jobs:
   test-tokio-full:
     name: test tokio full
     needs: basics
-    runs-on: ubuntu-latest
+    runs-on: ubicloud-standard-4
     timeout-minutes: 90
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -203,7 +207,7 @@ jobs:
   test-unstable:
     name: test tokio full --unstable ${{ matrix.extra_features }}
     needs: basics
-    runs-on: ubuntu-latest
+    runs-on: ubicloud-standard-4
     timeout-minutes: 90
     strategy:
       fail-fast: false
@@ -230,7 +234,7 @@ jobs:
   test-apisix-toolchain:
     name: test tokio full --unstable (APISIX toolchain)
     needs: basics
-    runs-on: ubuntu-latest
+    runs-on: ubicloud-standard-4
     timeout-minutes: 90
     env:
       RUSTFLAGS: --cfg tokio_unstable -Dwarnings
@@ -269,7 +273,7 @@ jobs:
   loom:
     name: loom ${{ matrix.scope }}
     needs: basics
-    runs-on: ubuntu-latest
+    runs-on: ubicloud-standard-4
     timeout-minutes: 120
     strategy:
       fail-fast: false
@@ -298,7 +302,7 @@ jobs:
   stress-test:
     name: stress test
     needs: basics
-    runs-on: ubuntu-latest
+    runs-on: ubicloud-standard-4
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -318,7 +322,7 @@ jobs:
   valgrind:
     name: valgrind
     needs: basics
-    runs-on: ubuntu-latest
+    runs-on: ubicloud-standard-4
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -344,7 +348,7 @@ jobs:
   features:
     name: features exclude ${{ matrix.name }}
     needs: basics
-    runs-on: ubuntu-latest
+    runs-on: ubicloud-standard-4
     timeout-minutes: 90
     strategy:
       fail-fast: false
@@ -382,7 +386,7 @@ jobs:
   semver:
     name: semver
     needs: basics
-    runs-on: ubuntu-latest
+    runs-on: ubicloud-standard-4
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -412,7 +416,7 @@ jobs:
   check-external-types:
     name: check-external-types
     needs: basics
-    runs-on: ubuntu-latest
+    runs-on: ubicloud-standard-4
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -435,7 +439,7 @@ jobs:
   miri:
     name: miri-${{ matrix.target }}
     needs: basics
-    runs-on: ubuntu-latest
+    runs-on: ubicloud-standard-4
     timeout-minutes: 120
     strategy:
       fail-fast: false
@@ -489,7 +493,7 @@ jobs:
   asan:
     name: asan
     needs: basics
-    runs-on: ubuntu-latest
+    runs-on: ubicloud-standard-4
     timeout-minutes: 90
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -515,7 +519,7 @@ jobs:
   test-hyper:
     name: test hyper
     needs: basics
-    runs-on: ubuntu-latest
+    runs-on: ubicloud-standard-4
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -554,7 +558,7 @@ jobs:
   test-quinn:
     name: test Quinn
     needs: basics
-    runs-on: ubuntu-latest
+    runs-on: ubicloud-standard-4
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -609,7 +613,7 @@ jobs:
       - valgrind
       - test-hyper
       - test-quinn
-    runs-on: ubuntu-latest
+    runs-on: ubicloud-standard-4
     steps:
       - name: Require every job to succeed
         env:
