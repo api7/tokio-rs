@@ -228,15 +228,9 @@ kernel test on the runner that upstream's reusable workflow names:
 `cargo nextest run` and `cargo test --doc`. Upstream advisories are left to the
 nightly workflow because they change from day to day.
 
-miri-test skips the `rt_external_io` tests that cannot pass under Miri yet,
-and the workflow lists them:
+miri-test skips the `rt_external_io` tests that cannot run under Miri, and
+the workflow lists them:
 
-- Miri reports a Stacked Borrows violation in
-  `RegistrationSet::remove_external`, which the first external I/O patch adds,
-  and which a socket reaches when it is retired, detached or fails to register.
-  The function passes the linked list a pointer made from a shared reference,
-  and the list turns it back into the `Arc` that it drops. AddressSanitizer
-  still runs these tests. Once the patch is fixed, run them under Miri again.
 - `udp_socket_round_trip` opens a UDP socket, and
   `a_reset_connection_reports_the_error` sets `SO_LINGER`, which Miri does not
   support.
