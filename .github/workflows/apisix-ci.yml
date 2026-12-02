@@ -41,6 +41,10 @@ env:
   # The toolchain of the APISIX runtime build.
   rust_apisix: "1.100.0"
   TOKIO_STABLE_FEATURES: "full,test-util"
+  # The Cargo features that the patches add. The APISIX runtime build enables
+  # them, so the jobs below test with them (apisix/README.md#testing).
+  TOKIO_APISIX_FEATURES: "external-io-probe"
+  cargo_hack: "0.6.46"
   # The releases that the ecosystem jobs test. They are pinned so that a new
   # release cannot break every pull request; review them when the base
   # changes. Upstream ci.yml takes the nearest tag of any name instead.
@@ -131,7 +135,8 @@ jobs:
         env:
           RUSTFLAGS: --cfg docsrs --cfg tokio_unstable
           RUSTDOCFLAGS: --cfg docsrs --cfg tokio_unstable -Dwarnings
-        run: cargo doc --lib --no-deps --document-private-items --features "$TOKIO_STABLE_FEATURES,tracing,io-uring,taskdump"
+        # Upstream also documents the features that the patches add.
+        run: cargo doc --lib --no-deps --document-private-items --features "$TOKIO_STABLE_FEATURES,tracing,io-uring,taskdump,$TOKIO_APISIX_FEATURES"
 
   minrust:
     name: minrust
@@ -196,7 +201,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        extra_features: ["", "io-uring"]
+        # The external-io-probe run tests the features that the patches add,
+        # in the configuration of the APISIX runtime build.
+        extra_features: ["", "io-uring", "external-io-probe"]
     env:
       RUSTFLAGS: --cfg tokio_unstable -Dwarnings
       RUSTDOCFLAGS: --cfg tokio_unstable
@@ -228,13 +235,14 @@ jobs:
           rustup default "$rust_apisix"
       - name: test tokio full --cfg tokio_unstable
         working-directory: tokio
-        run: cargo test --no-fail-fast --features "$TOKIO_STABLE_FEATURES"
+        run: cargo test --no-fail-fast --features "$TOKIO_STABLE_FEATURES,$TOKIO_APISIX_FEATURES"
 
   test-aarch64:
     name: test tokio full --unstable (aarch64)
     needs: basics
     # APISIX ships arm64 builds, and aarch64 orders memory more weakly than
-    # x86-64. Upstream covers it only through emulated cross tests.
+    # x86-64. Upstream covers it only through emulated cross tests. Like the
+    # APISIX runtime build, it enables the features that the patches add.
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 90
     env:
@@ -248,7 +256,7 @@ jobs:
           rustup default "$rust_stable"
       - name: test tokio full --cfg tokio_unstable
         working-directory: tokio
-        run: cargo test --no-fail-fast --features "$TOKIO_STABLE_FEATURES"
+        run: cargo test --no-fail-fast --features "$TOKIO_STABLE_FEATURES,$TOKIO_APISIX_FEATURES"
 
   loom:
     name: loom ${{ matrix.scope }}
@@ -271,11 +279,13 @@ jobs:
         run: |
           rustup toolchain install "$rust_stable" --profile minimal --no-self-update
           rustup default "$rust_stable"
+      # Upstream runs the models with the full feature. The features that the
+      # patches add change the I/O driver, so they are enabled too.
       - name: run tests
         working-directory: tokio
         env:
           SCOPE: ${{ matrix.scope }}
-        run: cargo test --lib --release --features full -- --nocapture "$SCOPE"
+        run: cargo test --lib --release --features "full,$TOKIO_APISIX_FEATURES" -- --nocapture "$SCOPE"
 
   stress-test:
     name: stress test
@@ -322,6 +332,42 @@ jobs:
         run: cargo build --features rt-process-signal --bin test-process-signal
       - name: Run valgrind test-process-signal
         run: valgrind --error-exitcode=1 --leak-check=full --show-leak-kinds=all --fair-sched=yes ./target/debug/test-process-signal
+
+  features:
+    name: features exclude ${{ matrix.name }}
+    needs: basics
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: ""
+            rustflags: ""
+            exclude_features: "io-uring,taskdump,schedule-latency"
+          - name: "--unstable"
+            rustflags: "--cfg tokio_unstable -Dwarnings"
+            exclude_features: "io-uring,taskdump,schedule-latency"
+          - name: "--unstable io-uring,taskdump,schedule-latency"
+            rustflags: "--cfg tokio_unstable -Dwarnings"
+            exclude_features: ""
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Install Rust ${{ env.rust_nightly }}
+        run: |
+          rustup toolchain install "$rust_nightly" --profile minimal --no-self-update
+          rustup default "$rust_nightly"
+      - name: Install cargo-hack ${{ env.cargo_hack }}
+        env:
+          RUSTFLAGS: ""
+        run: cargo install cargo-hack --locked --version "$cargo_hack"
+      # Upstream checks every crate of the workspace. The patches only change
+      # the tokio crate, where they add the external-io-probe feature.
+      - name: check --feature-powerset ${{ matrix.name }}
+        env:
+          RUSTFLAGS: ${{ matrix.rustflags }}
+          EXCLUDE_FEATURES: ${{ matrix.exclude_features }}
+        run: cargo hack check -p tokio --feature-powerset --exclude-features "$EXCLUDE_FEATURES" --depth 2 --keep-going
 
   test-hyper:
     name: test hyper
@@ -411,6 +457,7 @@ jobs:
       - test-apisix-toolchain
       - test-aarch64
       - loom
+      - features
       - stress-test
       - valgrind
       - test-hyper

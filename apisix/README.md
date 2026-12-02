@@ -163,14 +163,15 @@ toolchains are pinned as on the release branch of the base, `tokio-1.54.x`:
 | patch series | shellcheck and the tests of `apisix/scripts`, then `check-series.sh --verify-upstream` | none |
 | fmt | `rustfmt --check` on every Rust file, Rust 1.99 | `ci.yml` fmt |
 | clippy | Clippy 1.88 with the stable features and with all features under `tokio_unstable` | `ci.yml` clippy |
-| docs | rustdoc with `nightly-2025-10-12` and `-Dwarnings` | `ci.yml` docs (Linux) |
+| docs | rustdoc with `nightly-2025-10-12` and `-Dwarnings`, with the features of upstream and `external-io-probe` | `ci.yml` docs (Linux) |
 | minrust | `cargo check --locked -p tokio --all-features` with Rust 1.85, which also fails on a stale `Cargo.lock` | `ci.yml` minrust on backport branches |
 | cargo deny | `cargo deny check bans licenses sources` with cargo-deny 0.22.1 | the policy of `audit.yml` and `pr-audit.yml`, without advisories |
 | test tokio full | `cargo test --features full`, Rust 1.99 | `ci.yml` test-tokio-full (Linux) |
-| test tokio full --unstable | `full,test-util` under `tokio_unstable`, with and without `io-uring` | `ci.yml` test-unstable (Linux) |
-| test tokio full --unstable (APISIX toolchain) | `full,test-util` under `tokio_unstable` with Rust 1.100.0, the toolchain of the APISIX runtime build; no `io-uring` run | none |
-| test tokio full --unstable (aarch64) | `full,test-util` under `tokio_unstable` on a native arm64 runner, Rust 1.99 | none: upstream covers aarch64 with emulated cross tests |
-| loom | `loom_current_thread`, `runtime::time` and `runtime::io` | `loom.yml` current-thread and time-driver jobs |
+| test tokio full --unstable | `full,test-util` under `tokio_unstable`, alone, with `io-uring` and with `external-io-probe` | `ci.yml` test-unstable (Linux), plus the `external-io-probe` run |
+| test tokio full --unstable (APISIX toolchain) | `full,test-util,external-io-probe` under `tokio_unstable` with Rust 1.100.0, the toolchain and features of the APISIX runtime build; no `io-uring` run | none |
+| test tokio full --unstable (aarch64) | `full,test-util,external-io-probe` under `tokio_unstable` on a native arm64 runner, Rust 1.99 | none: upstream covers aarch64 with emulated cross tests |
+| loom | `loom_current_thread`, `runtime::time` and `runtime::io`, with `full,external-io-probe` | `loom.yml` current-thread and time-driver jobs, which use `full` |
+| features | `cargo hack check --feature-powerset --depth 2` on the tokio crate with cargo-hack 0.6.46, in the three configurations of upstream | `ci.yml` features, which checks every crate |
 | stress test | `simple_echo_tcp` under Valgrind | `stress-test.yml` |
 | valgrind | `test-mem` and `test-process-signal` under Valgrind | `ci.yml` valgrind |
 | test hyper, test Quinn | hyper v1.13.0 and Quinn 0.11.12, after checking that every crate resolves tokio to this repository | `ci.yml` test-hyper and test-quinn (Linux), which take the nearest tag and do not check where tokio resolves |
@@ -188,7 +189,9 @@ whose patch changes what it covers:
 | The Windows and macOS runs of the mirrored jobs; `cross-check`, `cross-check-tier3`, `cross-test-*`, `no-atomic-u64-*`, `wasm32-*`, `freebsd-*`, `check-redox`, `x86_64-fortanix-unknown-sgx` | APISIX runs on Linux x86-64 and arm64 |
 | `loom-sync`, `loom-blocking`, `loom-multi-thread` and `loom-util` in `loom.yml` | no patch changes `tokio::sync`, the blocking pool, the multi-thread scheduler or tokio-util yet |
 | `loom-compile` | the loom jobs build every loom test |
-| `test-workspace-all-features`, `test-workspace-all-features-panic-abort`, `test-integration-tests-per-feature`, `features`, `minimal-versions` | they cover the other crates and feature combinations; add them with a patch that adds a feature or changes another crate |
+| `test-workspace-all-features`, `test-workspace-all-features-panic-abort` | they test every crate with `full,test-util`, which the tokio test jobs cover for tokio; add them with a patch that changes another crate |
+| `test-integration-tests-per-feature` | it covers the features of `tests-integration` and `tests-build`; add it with a patch that changes them |
+| `minimal-versions` | it checks the minimal versions of the dependencies; add it with a patch that adds or changes a dependency |
 | `test-parking_lot`, `test-sharded-blocking-queue`, `check-unstable-mt-counters`, `test-unstable-taskdump` | they cover configurations that APISIX does not enable |
 | `get-latest-kernel-version`, `test-io-uring-on-specific-kernel-versions` | io-uring runs on the runner kernel in the `--unstable` job, and APISIX does not use it |
 | `miri-lib`, `miri-test`, `miri-doc`, `asan` | add them with the first patch that adds unsafe code |
