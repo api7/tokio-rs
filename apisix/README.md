@@ -64,6 +64,15 @@ and it runs the runtime in bounded ticks.
   host-driven runtime, or when the base provides an equivalent external I/O
   backend, as their `Drop-When` trailers say.
 
+APISIX does not use io-uring, the unstable `io-uring` feature of Tokio:
+
+- The line does not port upstream io_uring fixes: no Backport of them, and no
+  adapted patch. A base switch takes whatever io_uring code the new release
+  has.
+- The [checks](#checks) do not run the io-uring tests. Clippy, rustdoc,
+  minrust and the features job still build the crate with `io-uring`, so a
+  patch cannot break that build.
+
 ## Patch rules
 
 Every commit after `BASE_COMMIT` is a patch. The
@@ -167,8 +176,8 @@ toolchains are pinned as on the release branch of the base, `tokio-1.54.x`:
 | minrust | `cargo check --locked -p tokio --all-features` with Rust 1.85, which also fails on a stale `Cargo.lock` | `ci.yml` minrust on backport branches |
 | cargo deny | `cargo deny check bans licenses sources` with cargo-deny 0.22.1 | the policy of `audit.yml` and `pr-audit.yml`, without advisories |
 | test tokio full | `cargo test --features full`, Rust 1.99 | `ci.yml` test-tokio-full (Linux) |
-| test tokio full --unstable | `full,test-util` under `tokio_unstable`, alone, with `io-uring` and with `external-io-probe` | `ci.yml` test-unstable (Linux), plus the `external-io-probe` run |
-| test tokio full --unstable (APISIX toolchain) | `full,test-util,external-io-probe` under `tokio_unstable` with Rust 1.100.0, the toolchain and features of the APISIX runtime build; no `io-uring` run | none |
+| test tokio full --unstable | `full,test-util` under `tokio_unstable`, without and with `external-io-probe` | `ci.yml` test-unstable (Linux), whose `io-uring` run is not mirrored |
+| test tokio full --unstable (APISIX toolchain) | `full,test-util,external-io-probe` under `tokio_unstable` with Rust 1.100.0, the toolchain and features of the APISIX runtime build | none |
 | test tokio full --unstable (aarch64) | `full,test-util,external-io-probe` under `tokio_unstable` on a native arm64 runner, Rust 1.99 | none: upstream covers aarch64 with emulated cross tests |
 | loom | `loom_current_thread`, `runtime::time` and `runtime::io`, with `full,external-io-probe` | `loom.yml` current-thread and time-driver jobs, which use `full` |
 | features | `cargo hack check --feature-powerset --depth 2` on the tokio crate with cargo-hack 0.6.46, in the three configurations of upstream | `ci.yml` features, which checks every crate |
@@ -193,7 +202,7 @@ whose patch changes what it covers:
 | `test-integration-tests-per-feature` | it covers the features of `tests-integration` and `tests-build`; add it with a patch that changes them |
 | `minimal-versions` | it checks the minimal versions of the dependencies; add it with a patch that adds or changes a dependency |
 | `test-parking_lot`, `test-sharded-blocking-queue`, `check-unstable-mt-counters`, `test-unstable-taskdump` | they cover configurations that APISIX does not enable |
-| `get-latest-kernel-version`, `test-io-uring-on-specific-kernel-versions` | io-uring runs on the runner kernel in the `--unstable` job, and APISIX does not use it |
+| The `io-uring` run of `test-unstable`; `get-latest-kernel-version`, `test-io-uring-on-specific-kernel-versions` | APISIX does not use io-uring (see [What the line carries](#what-the-line-carries)); clippy, docs, minrust and features still build it |
 | `miri-lib`, `miri-test`, `miri-doc`, `asan` | add them with the first patch that adds unsafe code |
 | `semver`, `check-external-types` | add them with the first patch that changes the public API |
 | `check-fuzzing`, `check-spelling`, `check-readme` | they check upstream files that this line does not change |
