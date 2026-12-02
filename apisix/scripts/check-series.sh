@@ -8,7 +8,8 @@
 #   --verify-upstream  also check, in the upstream repository, that BASE_TAG
 #                      still names BASE_COMMIT, and that every Backport is an
 #                      unmodified commit of upstream master or a tokio-*.x
-#                      branch (needs network access)
+#                      branch, or the change of a merge on such a branch to
+#                      its first parent (needs network access)
 #   REV                tip of the series to lint (default: HEAD)
 #
 # Exit status: 0 when the series follows the rules, 1 when it does not, and 2
@@ -124,8 +125,10 @@ check_subject() {
 # check_backport SHA WHERE: a backport names its upstream commit in exactly one
 # "(cherry picked from commit ...)" line, as git cherry-pick -x writes it. With
 # --verify-upstream, that commit must be on upstream master or a tokio-*.x
-# branch, and the backport must make the same change and keep its author. The
-# canary skips backports, so an unchecked label would hide a patch from it.
+# branch, and the backport must make the same change and keep its author. For
+# a merge, the change is its diff to the first parent, which git cherry-pick
+# -x -m 1 applies. The canary skips backports, so an unchecked label would hide
+# a patch from it.
 check_backport() {
     local sha=$1 where=$2 sources ours theirs head merged=0
     sources=$(git log -1 --format=%B "$sha" | sed -n 's/^(cherry picked from commit \([0-9a-f]\{40\}\))$/\1/p')
@@ -148,7 +151,13 @@ check_backport() {
         return 0
     fi
     ours=$(git show "$sha" | git patch-id --verbatim)
-    theirs=$(git show "$sources" | git patch-id --verbatim)
+    if git rev-parse --verify --quiet "$sources^2" >/dev/null; then
+        # A merge brings fixes from an older release branch: compare with the
+        # change it made to the branch it was merged into.
+        theirs=$(git diff "$sources^1" "$sources" | git patch-id --verbatim)
+    else
+        theirs=$(git show "$sources" | git patch-id --verbatim)
+    fi
     if [ "${ours%% *}" != "${theirs%% *}" ]; then
         problem "$where: its change differs from $sources, the upstream commit it backports"
     fi

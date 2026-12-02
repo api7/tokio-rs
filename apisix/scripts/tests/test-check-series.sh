@@ -173,6 +173,33 @@ expect "without --verify-upstream a backport is not compared" 0 "The series foll
 run_script "$fork" "$lint" --verify-upstream
 expect "a modified Backport fails with --verify-upstream" 1 "its change differs from $release_fix"
 
+# A fix that reaches the release branch through a merge from an older release
+# branch is backported as that merge, compared with its first-parent change.
+git -C "$upstream" switch -q -c tokio-0.9.x base-1.0
+change "$upstream" lts.txt 'fixed on the older line' 'fix a bug on the older line'
+git -C "$upstream" switch -q tokio-1.0.x
+git -C "$upstream" merge -q --no-ff -m "Merge 'tokio-0.9.x' into 'tokio-1.0.x'" tokio-0.9.x
+release_merge=$(git -C "$upstream" rev-parse HEAD)
+git -C "$fork" fetch -q origin tokio-1.0.x
+git -C "$fork" switch -q -C "case" valid
+git -C "$fork" cherry-pick -x -m 1 "$release_merge" >/dev/null
+git -C "$fork" commit -q --amend -F - <<EOF
+fix(tokio): take the fix of the older line
+
+Why.
+
+Upstream-Status: Backport https://github.com/tokio-rs/tokio/commit/$release_merge
+Drop-When: never
+(cherry picked from commit $release_merge)
+EOF
+run_script "$fork" "$lint" --verify-upstream
+expect "a Backport of a release branch merge passes with --verify-upstream" 0 "The series follows the patch rules."
+
+printf '%s\n' 'fixed differently' >"$fork/lts.txt"
+git -C "$fork" commit -q -a --amend --no-edit
+run_script "$fork" "$lint" --verify-upstream
+expect "a modified Backport of a merge fails with --verify-upstream" 1 "its change differs from $release_merge"
+
 git -C "$fork" switch -q -C "case" valid
 git -C "$fork" cherry-pick -x "$release_fix2" >/dev/null
 git -C "$fork" commit -q --amend --author='Someone Else <else@example.invalid>' -F - <<EOF
