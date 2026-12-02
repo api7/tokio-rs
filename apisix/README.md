@@ -84,14 +84,15 @@ and it runs the runtime in bounded ticks.
   host-driven runtime, or when the base provides an equivalent external I/O
   backend, as their `Drop-When` trailers say.
 
-APISIX does not use io-uring, the unstable `io-uring` feature of Tokio:
+APISIX does not use io_uring at all, including the unstable `io-uring` feature
+of Tokio: it was tried, but real users could not enable it in production. The
+line still keeps Tokio's io-uring support as upstream has it:
 
-- The line does not port upstream io_uring fixes: no Backport of them, and no
-  adapted patch. A base switch takes whatever io_uring code the new release
-  has.
-- The [checks](#checks) do not run the io-uring tests. Clippy, rustdoc,
-  minrust and the features job still build the crate with `io-uring`, so a
-  patch cannot break that build.
+- It takes the fixes of its upstream release branch, io_uring fixes included,
+  as Backports wherever they do not conflict with its patches, so that its
+  files and tests stay as upstream has them.
+- Its [checks](#checks) run the io-uring tests that upstream runs, and a patch
+  must not break them.
 
 ## Patch rules
 
@@ -195,8 +196,9 @@ into, and pushes to, `dev` and `apisix/**`. Upstream `ci.yml` and `loom.yml`
 only run on `master` and `tokio-*.x`, so these jobs mirror the subset that
 APISIX depends on. The commands follow upstream `ci.yml` at the base, and the
 toolchains are pinned as on the release branch of the base, `tokio-1.54.x`.
-The Linux x86-64 jobs run on Ubicloud runners, `ubicloud-standard-4`, and the
-arm64 job on the GitHub-hosted `ubuntu-24.04-arm` runner:
+The Linux x86-64 jobs run on Ubicloud runners, `ubicloud-standard-4`, the
+arm64 job on the GitHub-hosted `ubuntu-24.04-arm` runner, and the io_uring
+kernel test on the runner that upstream's reusable workflow names:
 
 | Job | What it runs | Upstream counterpart |
 |---|---|---|
@@ -207,7 +209,7 @@ arm64 job on the GitHub-hosted `ubuntu-24.04-arm` runner:
 | minrust | `cargo check --locked -p tokio --all-features` with Rust 1.85, which also fails on a stale `Cargo.lock` | `ci.yml` minrust on backport branches |
 | cargo deny | `cargo deny check bans licenses sources` with cargo-deny 0.22.1 | the policy of `audit.yml` and `pr-audit.yml`, without advisories |
 | test tokio full | `cargo test --features full`, Rust 1.99 | `ci.yml` test-tokio-full (Linux) |
-| test tokio full --unstable | `full,test-util` under `tokio_unstable`, without and with `external-io-probe` | `ci.yml` test-unstable (Linux), whose `io-uring` run is not mirrored |
+| test tokio full --unstable | `full,test-util` under `tokio_unstable`, alone, with `io-uring` and with `external-io-probe` | `ci.yml` test-unstable (Linux), plus the `external-io-probe` run |
 | test tokio full --unstable (APISIX toolchain) | `full,test-util,external-io-probe` under `tokio_unstable` with Rust 1.100.0, the toolchain and features of the APISIX runtime build | none |
 | test tokio full --unstable (aarch64) | `full,test-util,external-io-probe` under `tokio_unstable` on a native arm64 runner, Rust 1.99 | none: upstream covers aarch64 with emulated cross tests |
 | loom | `loom_current_thread`, `runtime::time` and `runtime::io`, with `full,external-io-probe` | `loom.yml` current-thread and time-driver jobs, which use `full` |
@@ -216,6 +218,7 @@ arm64 job on the GitHub-hosted `ubuntu-24.04-arm` runner:
 | check-external-types | cargo-check-external-types 0.3.0 with `nightly-2025-08-06`, with the features of the upstream Linux run and `external-io-probe` | `ci.yml` check-external-types (Linux) |
 | miri-lib, miri-test, miri-doc | the unit, integration and doc tests of tokio under Miri with `nightly-2026-08-17` and `external-io-probe`, except the `rt_external_io` tests listed below | `ci.yml` miri-lib, miri-test and miri-doc |
 | asan | the tests of every crate under AddressSanitizer with `nightly-2025-10-12` and `external-io-probe` | `ci.yml` asan |
+| get latest kernel version, test io_uring on Linux | upstream's `uring-kernel-version-test.yml`, unchanged: the `fs` integration tests and the unit tests with `io-uring` in a QEMU guest, on the latest stable kernel and on 4.19.325, which lacks io_uring | `ci.yml` get-latest-kernel-version and test-io-uring-on-specific-kernel-versions |
 | stress test | `simple_echo_tcp` under Valgrind | `stress-test.yml` |
 | valgrind | `test-mem` and `test-process-signal` under Valgrind | `ci.yml` valgrind |
 | test hyper, test Quinn | hyper v1.13.0 and Quinn 0.11.12, after checking that every crate resolves tokio to this repository | `ci.yml` test-hyper and test-quinn (Linux), which take the nearest tag and do not check where tokio resolves |
@@ -255,7 +258,6 @@ whose patch changes what it covers:
 | `test-integration-tests-per-feature` | it covers the features of `tests-integration` and `tests-build`; add it with a patch that changes them |
 | `minimal-versions` | it checks the minimal versions of the dependencies; add it with a patch that adds or changes a dependency |
 | `test-parking_lot`, `test-sharded-blocking-queue`, `check-unstable-mt-counters`, `test-unstable-taskdump` | they cover configurations that APISIX does not enable |
-| The `io-uring` run of `test-unstable`; `get-latest-kernel-version`, `test-io-uring-on-specific-kernel-versions` | APISIX does not use io-uring (see [What the line carries](#what-the-line-carries)); clippy, docs, minrust and features still build it |
 | `check-fuzzing`, `check-spelling`, `check-readme` | they check upstream files that this line does not change |
 
 [`apisix-nightly.yml`](../.github/workflows/apisix-nightly.yml) runs every day

@@ -11,7 +11,9 @@
 #
 # Throughout, toolchains come from rustup and Valgrind from the Ubuntu archive
 # instead of the third-party actions that upstream uses, and nothing is cached,
-# so the only action is actions/checkout, pinned by commit.
+# so the only action is actions/checkout, pinned by commit. The exception is
+# the io_uring kernel test, which calls upstream's uring-kernel-version-test.yml
+# unchanged, with the actions and the runner that it names.
 #
 # The Linux x86-64 jobs run on Ubicloud runners (ubicloud-standard-4) instead
 # of the GitHub-hosted ubuntu-latest, like the upstream workflows did on dev
@@ -212,10 +214,11 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # APISIX does not use io-uring, so its run of upstream is left out
+        # The io-uring run is upstream's. APISIX does not use io-uring, but the
+        # line keeps Tokio's io-uring support as upstream has it
         # (apisix/README.md#what-the-line-carries). The external-io-probe run
         # tests the features that the patches add.
-        extra_features: ["", "external-io-probe"]
+        extra_features: ["", "io-uring", "external-io-probe"]
     env:
       RUSTFLAGS: --cfg tokio_unstable -Dwarnings
       RUSTDOCFLAGS: --cfg tokio_unstable
@@ -592,6 +595,36 @@ jobs:
           RUSTFLAGS: ""
         run: cargo test --no-fail-fast
 
+  # As in upstream ci.yml: the io_uring tests in a QEMU guest on the latest
+  # stable kernel, and on one without io_uring to check the fallback.
+  get-latest-kernel-version:
+    name: get latest kernel version
+    runs-on: ubicloud-standard-4
+    timeout-minutes: 10
+    outputs:
+      kernel_version: ${{ steps.fetch.outputs.kernel_version }}
+    steps:
+      - name: Fetch latest stable kernel
+        id: fetch
+        run: |
+          KERNEL_VERSION=$(curl -s https://www.kernel.org/releases.json | jq -r '.latest_stable.version')
+          echo "kernel_version=$KERNEL_VERSION" >>"$GITHUB_OUTPUT"
+
+  test-io-uring-kernels:
+    name: test io_uring on Linux ${{ matrix.kernel_version }}
+    needs: [get-latest-kernel-version, basics]
+    strategy:
+      fail-fast: false
+      matrix:
+        kernel_version:
+          # A latest stable kernel version
+          - ${{ needs.get-latest-kernel-version.outputs.kernel_version }}
+          # A kernel version that doesn't support io_uring
+          - "4.19.325"
+    uses: ./.github/workflows/uring-kernel-version-test.yml
+    with:
+      kernel_version: ${{ matrix.kernel_version }}
+
   # The one check to require in the branch rules.
   ci-pass:
     name: APISIX CI passed
@@ -613,6 +646,8 @@ jobs:
       - valgrind
       - test-hyper
       - test-quinn
+      - get-latest-kernel-version
+      - test-io-uring-kernels
     runs-on: ubicloud-standard-4
     steps:
       - name: Require every job to succeed
