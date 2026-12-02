@@ -11,6 +11,26 @@ linear series of reviewed patches. Everything in this directory, the
 `apisix-*.yml` workflows and [`.github/README.md`](../.github/README.md) exist
 only in this repository.
 
+## Scope
+
+This repository is APISIX's own maintenance line of Tokio: APISIX develops,
+verifies and ships its Tokio changes here. This directory, the `apisix-*.yml`
+workflows, the `apisix-<version>-p<N>` release tags and the `apisix` commit
+scope carry its name on purpose. The maintainers decided to keep the line
+that way, and to keep the crates themselves free of APISIX:
+
+- A patch to a workspace crate adds a general capability that any host can
+  use, such as letting a host event loop drive a runtime. Its code, tests and
+  doc comments do not name APISIX, NGINX or another product, and its tests
+  drive the crate through a generic host, such as a Mio poll loop.
+- Tests that run Tokio inside NGINX or APISIX belong to the APISIX projects
+  that adopt a release, not to this repository (see [Testing](#testing)).
+- A patch goes upstream through an `upstream/<topic>` branch based on upstream
+  `master`. That branch carries only the crate changes, with commit messages
+  written for upstream. The APISIX context, the `Upstream-Status` and
+  `Drop-When` trailers and the links to API7 resources stay in this
+  repository.
+
 ## Branches and tags
 
 | Ref | Content | Rules |
@@ -18,7 +38,7 @@ only in this repository.
 | `master` | Mirror of upstream `master` | Never commit to it. |
 | `dev` | The current line: the release in `apisix/BASE` and its patch series | Changed only through pull requests. Force-pushed only by a [base switch](#switching-the-base). |
 | `apisix/<version>` | A line on base `<version>`, kept while a shipped APISIX release needs it after `dev` moved on, or used as the target of a base switch | Same rules as `dev`. |
-| `upstream/<topic>` | A change proposed to tokio-rs/tokio | Based on upstream `master`, never merged into a line. |
+| `upstream/<topic>` | A change proposed to tokio-rs/tokio | Based on upstream `master`, carries only the crate changes ([Scope](#scope)), never merged into a line. |
 | `apisix-<version>-p<N>` (tags) | A release of the line on base `<version>` | Annotated, created by maintainers, never moved or deleted. |
 
 Name other branches freely, for example `topic/<name>` for pull requests.
@@ -127,6 +147,9 @@ Every commit after `BASE_COMMIT` is a patch. The
 6. **Code, tests and documentation together.** A pull request that changes
    behavior adds the tests described in [Testing](#testing) and updates doc
    comments and this guide in the same pull request. Reviewers check this.
+7. **Generic crate changes.** The code, tests and doc comments of a patch to a
+   workspace crate do not name APISIX, NGINX or another product, as
+   [Scope](#scope) requires. Reviewers check this.
 
 For example:
 
@@ -260,7 +283,8 @@ Each patch brings the tests that fit what it changes:
    I/O driver: loom models of the new interleavings, and Rust tests that drive a
    simulated host without NGINX.
 3. **NGINX worker scenarios**, run against a release tag before an APISIX build
-   adopts it: real sockets, wakeups, timers and worker shutdown.
+   adopts it: real sockets, wakeups, timers and worker shutdown. They run in
+   the APISIX project that adopts the release, not in this repository.
 4. **Client compatibility** for the clients APISIX uses. hyper and Quinn run
    here; the others run with the scenarios of item 3.
 
