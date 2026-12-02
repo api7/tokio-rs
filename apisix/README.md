@@ -127,7 +127,11 @@ Every commit after `BASE_COMMIT` is a patch. The
        one `(cherry picked from commit <sha>)` line. With `--verify-upstream`
        it fetches the upstream branches and requires that one of them contains
        that commit, and that the backport makes the same change, as compared
-       by `git patch-id --verbatim`, with the same author. The nightly canary
+       by `git patch-id --verbatim`, with the same author. Upstream often
+       brings a fix to a `tokio-*.x` branch with a merge from an older release
+       branch, whose own commits do not apply to the newer one. Backport that
+       merge with `git cherry-pick -x -m 1`: the lint then compares the
+       backport with the merge's change to its first parent. The nightly canary
        skips backports, so the label must be right. An upstream change
        that needs adapting is not a backport: mark it `Inappropriate` with the
        reference, and give it a `Drop-When`. A later upstream change to the
