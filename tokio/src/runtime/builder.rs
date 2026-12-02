@@ -1253,6 +1253,7 @@ impl Builder {
         let owner = std::thread::current().id();
         let (scheduler, handle, blocking_pool) =
             self.build_current_thread_runtime_components(Some(owner), Some(backend))?;
+        handle.inner.as_current_thread().start_external_io_parked();
         Ok(LocalRuntime::from_parts(
             LocalRuntimeScheduler::CurrentThread(scheduler),
             handle,

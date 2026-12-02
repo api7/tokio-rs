@@ -260,6 +260,9 @@ impl CurrentThread {
                 .expect("`external_io_tick` called while the runtime is running");
             guard.enter(|core, context| {
                 let driver = &context.handle.driver;
+                // The host is running the scheduler, so a spawn from another
+                // thread needs no wake-up until this tick returns.
+                context.handle.shared.parked.swap(false, AcqRel);
                 let (mut core, ()) = context.enter(core, || {
                     driver.time().process(driver.clock());
                 });
@@ -278,7 +281,17 @@ impl CurrentThread {
                 });
                 core.metrics.end_processing_scheduled_tasks();
                 core.submit_metrics(&context.handle);
-                if !core.tasks.is_empty() || context.handle.injection_queue_depth() != 0 {
+                if !core.tasks.is_empty() {
+                    return (core, Some(std::time::Duration::ZERO));
+                }
+                // Returning to the host is parking: between ticks, only
+                // `Handle::unpark` reaches the host, through `ExternalIo::wake`,
+                // and it does so only while `parked` is set (#8767). Set it
+                // before re-checking the injection queue, as `park` does, so a
+                // task injected concurrently is either seen here or wakes the
+                // host.
+                context.handle.shared.parked.swap(true, AcqRel);
+                if context.handle.injection_queue_depth() != 0 {
                     (core, Some(std::time::Duration::ZERO))
                 } else {
                     (core, next)
@@ -727,6 +740,14 @@ impl Handle {
     pub(crate) fn worker_metrics(&self, worker: usize) -> &WorkerMetrics {
         assert_eq!(0, worker);
         &self.shared.worker_metrics
+    }
+
+    /// A runtime driven by `external_io_tick` starts parked: until the host
+    /// first ticks it, a spawn must reach the host through `ExternalIo::wake`
+    /// (#8767 unparks the driver only while `parked` is set).
+    #[cfg(all(feature = "external-io-probe", target_os = "linux"))]
+    pub(crate) fn start_external_io_parked(&self) {
+        self.shared.parked.store(true, Release);
     }
 
     pub(crate) fn unpark(&self) {

@@ -569,6 +569,20 @@ fn spawning_from_another_thread_wakes_the_host() {
 }
 
 #[test]
+fn spawning_before_the_first_tick_wakes_the_host() {
+    let host = Host::new();
+    let mut rt = host.runtime();
+    let wakes = host.wakes();
+
+    let done = Arc::new(AtomicBool::new(false));
+    let flag = done.clone();
+    rt.handle().spawn(async move { flag.store(true, SeqCst) });
+
+    assert!(host.wakes() > wakes);
+    host.run_until(&mut rt, || done.load(SeqCst));
+}
+
+#[test]
 fn dropping_the_runtime_retires_its_sockets() {
     let host = Host::new();
     let mut rt = host.runtime();
