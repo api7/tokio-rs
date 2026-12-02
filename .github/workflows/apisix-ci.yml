@@ -469,11 +469,8 @@ jobs:
         if: matrix.target == 'lib'
         working-directory: tokio
         run: cargo miri nextest run --features "full,$TOKIO_APISIX_FEATURES" --lib --no-fail-fast
-      # Some rt_external_io tests cannot pass under Miri yet, and are skipped
+      # Some rt_external_io tests cannot run under Miri, and are skipped
       # (apisix/README.md#checks):
-      # - Miri reports a Stacked Borrows violation in
-      #   RegistrationSet::remove_external, which a socket reaches when it is
-      #   retired, detached or fails to register.
       # - udp_socket_round_trip opens a UDP socket, and
       #   a_reset_connection_reports_the_error sets SO_LINGER, which Miri does
       #   not support.
@@ -486,7 +483,7 @@ jobs:
         working-directory: tokio
         env:
           SKIP: >-
-            binary(rt_external_io) and test(/^(tcp_stream_round_trip|many_sockets_share_the_host|into_std_detaches_the_socket|a_failed_detach_retires_the_socket_on_drop|a_failed_registration_is_returned|dropping_the_runtime_retires_its_sockets|readiness_is_delivered_again_after_would_block|the_peer_closing_the_connection_is_reported|error_readiness_only_wakes_tasks_that_wait_for_errors|udp_socket_round_trip|a_reset_connection_reports_the_error|ticks_report_the_next_timer)$/)
+            binary(rt_external_io) and test(/^(readiness_is_delivered_again_after_would_block|udp_socket_round_trip|a_reset_connection_reports_the_error|ticks_report_the_next_timer)$/)
         run: cargo miri nextest run --features "full,$TOKIO_APISIX_FEATURES" --test '*' --no-fail-fast -E "not ($SKIP)"
       - name: miri-doc
         if: matrix.target == 'doc'
