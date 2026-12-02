@@ -268,7 +268,7 @@ impl Handle {
 
         let fd = uring.as_raw_fd();
         let mut source = SourceFd(&fd);
-        self.registry
+        self.mio_registry()?
             .register(&mut source, TOKEN_WAKEUP, Interest::READABLE.to_mio())?;
         guard.uring = Some(uring);
         Ok(())
