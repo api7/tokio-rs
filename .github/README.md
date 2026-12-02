@@ -7,8 +7,9 @@ needs on top of released Tokio versions. Use upstream
 - `dev` holds the current line: the upstream release named in
   [`apisix/BASE`](../apisix/BASE) and a linear series of reviewed patches.
 - Builds use release tags `apisix-<version>-p<N>`, never a branch.
-- Changes that suit upstream are proposed to tokio-rs/tokio and dropped here
-  once a release contains them.
+- The changes to the Tokio crates are general capabilities, not APISIX code.
+  They are proposed to tokio-rs/tokio from `upstream/<topic>` branches that
+  carry only those changes, and dropped here once a release contains them.
 
 How the line is maintained, how to contribute and how to use a release:
 [`apisix/README.md`](../apisix/README.md).
