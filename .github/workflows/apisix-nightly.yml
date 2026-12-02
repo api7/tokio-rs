@@ -19,6 +19,9 @@ env:
   # stable toolchain on purpose.
   rust_canary: stable
   cargo_audit: "0.23.0"
+  # The Cargo features that the patches add, as in apisix-ci.yml. Without
+  # them the tests of the patches, such as rt_external_io, do not run.
+  TOKIO_APISIX_FEATURES: "external-io-probe"
 
 defaults:
   run:
@@ -50,7 +53,7 @@ jobs:
           RUSTDOCFLAGS: --cfg tokio_unstable
         run: |
           cargo check --all-features
-          cargo test --no-fail-fast --features full,test-util
+          cargo test --no-fail-fast --features "full,test-util,$TOKIO_APISIX_FEATURES"
 
   advisories:
     name: RustSec advisories
