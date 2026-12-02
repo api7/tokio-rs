@@ -176,8 +176,10 @@ apisix/scripts/check-series.sh --verify-upstream
 1. Branch from `dev`, or from `apisix/<version>` for a fix to an older line.
 2. Open a pull request into that branch and fill in every section of the
    template.
-3. The `APISIX CI passed` check must succeed, and the change needs an approving
-   review.
+3. The `APISIX CI passed` check must succeed. An approving review is welcome
+   but not required: the line has one maintainer, and GitHub does not let the
+   author of a pull request approve it. The maintainer who merges checks the
+   rules that the lint cannot.
 4. Merge with **Rebase and merge** only, so that the reviewed commits land
    unchanged with their trailers. Fold review changes into the pull request's
    commits before merging, or keep them as `fixup!` commits.
@@ -314,7 +316,7 @@ Prefer the LTS releases listed in the upstream README.
    shows the whole series on the new base. Add the output of
    `git range-diff <old BASE_COMMIT>..dev <new tag>..<topic branch>` to the
    description, so that reviewers can see how every patch changed.
-4. Once checks pass and the review approves, merge it. If a shipped APISIX
+4. Once checks pass, merge it. If a shipped APISIX
    release still uses the old line, push the old `dev` tip as
    `apisix/<old version>`. Then a maintainer moves `dev` to the merged line.
    Push the fetched remote branch, not a local one, which may still be at the
@@ -346,12 +348,15 @@ git push origin apisix-1.54.1-p1
 These settings live outside the repository and need an administrator:
 
 - Default branch: `dev`. The nightly schedule only runs from it.
-- Branch ruleset for `dev` and `apisix/**`: require a pull request with one
-  approval and the `APISIX CI passed` check, require linear history, block
-  force pushes and deletions, and let only maintainers bypass the rules for a
-  base switch.
-- Tag ruleset for `apisix-*`: only maintainers create them; nobody updates or
-  deletes them.
+- Branch ruleset for `dev` and `apisix/**`: require a pull request and the
+  `APISIX CI passed` check, with no required approval (see
+  [Pull requests](#pull-requests)), require linear history, block force
+  pushes and deletions, and let only maintainers bypass the rules for a base
+  switch.
+- Tag rulesets for `apisix-*`: only maintainers create them; nobody updates or
+  deletes them. A bypass applies to every rule of a ruleset, so this takes
+  two: one restricts creation and lets maintainers bypass it, and the other
+  blocks updates and deletions with no bypass.
 - Pull requests: allow rebase merging only.
 - Runners: the Ubicloud GitHub App has access to this repository, so that the
   `ubicloud-standard-4` jobs of `apisix-ci.yml` get runners.
