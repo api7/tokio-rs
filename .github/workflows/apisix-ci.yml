@@ -34,17 +34,24 @@ env:
   # Pinned as in upstream ci.yml of tokio-1.54.x.
   rust_stable: "1.99"
   rust_nightly: nightly-2025-10-12
+  rust_miri_nightly: nightly-2026-08-17
   rust_clippy: "1.88"
   rust_min: "1.85"
   # As in upstream stress-test.yml and the valgrind job of ci.yml.
   rust_valgrind: "1.85"
   # The toolchain of the APISIX runtime build.
   rust_apisix: "1.100.0"
+  # As in the check-external-types job of upstream ci.yml, which needs this
+  # nightly for cargo-check-external-types 0.3.0.
+  rust_check_external_types: nightly-2025-08-06
+  cargo_check_external_types: "0.3.0"
   TOKIO_STABLE_FEATURES: "full,test-util"
   # The Cargo features that the patches add. The APISIX runtime build enables
   # them, so the jobs below test with them (apisix/README.md#testing).
   TOKIO_APISIX_FEATURES: "external-io-probe"
   cargo_hack: "0.6.46"
+  cargo_nextest: "0.9.152"
+  cargo_semver_checks: "0.51.0"
   # The releases that the ecosystem jobs test. They are pinned so that a new
   # release cannot break every pull request; review them when the base
   # changes. Upstream ci.yml takes the nearest tag of any name instead.
@@ -370,6 +377,141 @@ jobs:
           EXCLUDE_FEATURES: ${{ matrix.exclude_features }}
         run: cargo hack check -p tokio --feature-powerset --exclude-features "$EXCLUDE_FEATURES" --depth 2 --keep-going
 
+  # The patches add public API and unsafe code, so the API and unsafe code
+  # checks of upstream run too (apisix/README.md#checks).
+  semver:
+    name: semver
+    needs: basics
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Install Rust ${{ env.rust_stable }}
+        run: |
+          rustup toolchain install "$rust_stable" --profile minimal --no-self-update
+          rustup default "$rust_stable"
+      - name: Install cargo-semver-checks ${{ env.cargo_semver_checks }}
+        env:
+          RUSTFLAGS: ""
+        run: cargo install cargo-semver-checks --locked --version "$cargo_semver_checks"
+      # Upstream compares with the newest release on crates.io. The line keeps
+      # the version of its base release and replaces tokio for every crate of
+      # a build, so compare with the base release: the patches may add API,
+      # but must not break any, with or without the features they add.
+      # Upstream also checks the other crates, except on tokio-1.x branches;
+      # the patches do not change them.
+      - name: Check `tokio` semver against the base release
+        run: |
+          version=$(sed -n 's/^BASE_TAG=tokio-//p' apisix/BASE)
+          cargo semver-checks check-release -p tokio --baseline-version "$version" \
+            --release-type minor --only-explicit-features --features "$TOKIO_STABLE_FEATURES"
+          cargo semver-checks check-release -p tokio --baseline-version "$version" \
+            --release-type minor --only-explicit-features --features "$TOKIO_STABLE_FEATURES" \
+            --current-features "$TOKIO_APISIX_FEATURES"
+
+  check-external-types:
+    name: check-external-types
+    needs: basics
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Install Rust ${{ env.rust_check_external_types }}
+        run: |
+          rustup toolchain install "$rust_check_external_types" --profile minimal --no-self-update
+          rustup default "$rust_check_external_types"
+      - name: Install cargo-check-external-types ${{ env.cargo_check_external_types }}
+        env:
+          RUSTFLAGS: ""
+        run: cargo install cargo-check-external-types --locked --version "$cargo_check_external_types"
+      # The features of the upstream Linux run, and those of the patches.
+      - name: check-external-types
+        working-directory: tokio
+        env:
+          RUSTFLAGS: --cfg tokio_unstable -Dwarnings
+          RUSTDOCFLAGS: --cfg tokio_unstable
+        run: cargo check-external-types --features "$TOKIO_STABLE_FEATURES,tracing,io-uring,taskdump,$TOKIO_APISIX_FEATURES"
+
+  miri:
+    name: miri-${{ matrix.target }}
+    needs: basics
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        # The upstream miri-lib, miri-test and miri-doc jobs.
+        target: [lib, test, doc]
+    env:
+      MIRIFLAGS: -Zmiri-disable-isolation -Zmiri-strict-provenance
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Install Rust ${{ env.rust_miri_nightly }}
+        run: |
+          rustup toolchain install "$rust_miri_nightly" --profile minimal --component miri,rust-src --no-self-update
+          rustup default "$rust_miri_nightly"
+      - name: Install cargo-nextest ${{ env.cargo_nextest }}
+        if: matrix.target != 'doc'
+        env:
+          RUSTFLAGS: ""
+        run: cargo install cargo-nextest --locked --version "$cargo_nextest"
+      # Upstream runs these with the full feature, and the doc tests with
+      # full,test-util. The features that the patches add are enabled too, so
+      # that their unsafe code and their doc example run under Miri.
+      - name: miri-lib
+        if: matrix.target == 'lib'
+        working-directory: tokio
+        run: cargo miri nextest run --features "full,$TOKIO_APISIX_FEATURES" --lib --no-fail-fast
+      # Some rt_external_io tests cannot pass under Miri yet, and are skipped
+      # (apisix/README.md#checks):
+      # - Miri reports a Stacked Borrows violation in
+      #   RegistrationSet::remove_external, which a socket reaches when it is
+      #   retired, detached or fails to register.
+      # - udp_socket_round_trip opens a UDP socket, and
+      #   a_reset_connection_reports_the_error sets SO_LINGER, which Miri does
+      #   not support.
+      # - ticks_report_the_next_timer expects a 50 ms timer to be pending
+      #   after the first tick, and Miri runs too slowly for that.
+      #   readiness_is_delivered_again_after_would_block sends 16 MiB each
+      #   way, which takes Miri more than 15 minutes.
+      - name: miri-test
+        if: matrix.target == 'test'
+        working-directory: tokio
+        env:
+          SKIP: >-
+            binary(rt_external_io) and test(/^(tcp_stream_round_trip|many_sockets_share_the_host|into_std_detaches_the_socket|a_failed_detach_retires_the_socket_on_drop|a_failed_registration_is_returned|dropping_the_runtime_retires_its_sockets|readiness_is_delivered_again_after_would_block|the_peer_closing_the_connection_is_reported|error_readiness_only_wakes_tasks_that_wait_for_errors|udp_socket_round_trip|a_reset_connection_reports_the_error|ticks_report_the_next_timer)$/)
+        run: cargo miri nextest run --features "full,$TOKIO_APISIX_FEATURES" --test '*' --no-fail-fast -E "not ($SKIP)"
+      - name: miri-doc
+        if: matrix.target == 'doc'
+        working-directory: tokio
+        run: cargo miri test --doc --features "$TOKIO_STABLE_FEATURES,$TOKIO_APISIX_FEATURES" --no-fail-fast
+
+  asan:
+    name: asan
+    needs: basics
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      # Required to resolve symbols in sanitizer output.
+      - name: Install llvm
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y llvm
+      - name: Install Rust ${{ env.rust_nightly }}
+        run: |
+          rustup toolchain install "$rust_nightly" --profile minimal --no-self-update
+          rustup default "$rust_nightly"
+      # As upstream, with the features that the patches add, so that
+      # rt_external_io runs under AddressSanitizer.
+      - name: asan
+        env:
+          RUSTFLAGS: -Z sanitizer=address --cfg tokio_no_tuning_tests
+          # Ignore trybuild errors, as upstream does: they are irrelevant and
+          # flaky on nightly.
+          TRYBUILD: overwrite
+        run: cargo test --workspace --features "$TOKIO_STABLE_FEATURES,$TOKIO_APISIX_FEATURES" --target x86_64-unknown-linux-gnu --tests -- --test-threads 1 --nocapture
+
   test-hyper:
     name: test hyper
     needs: basics
@@ -459,6 +601,10 @@ jobs:
       - test-aarch64
       - loom
       - features
+      - semver
+      - check-external-types
+      - miri
+      - asan
       - stress-test
       - valgrind
       - test-hyper
