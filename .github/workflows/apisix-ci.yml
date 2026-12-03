@@ -178,7 +178,8 @@ jobs:
         run: cargo install cargo-deny --locked --version "$cargo_deny"
       # The licenses, bans and sources policy of deny.toml, which upstream
       # checks in audit.yml and pr-audit.yml. Advisories change from day to
-      # day, so apisix-nightly.yml checks them instead of every pull request.
+      # day, so apisix-nightly.yml checks them, when run by hand, instead of
+      # every pull request.
       - name: cargo deny check bans licenses sources
         run: cargo deny check bans licenses sources
 
