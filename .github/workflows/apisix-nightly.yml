@@ -1,13 +1,11 @@
-# Scheduled checks for the APISIX maintenance line.
+# Checks of the APISIX maintenance line against upstream master and the
+# RustSec advisories.
 #
-# GitHub runs scheduled workflows from the default branch only, so the
-# schedule takes effect once dev is the default branch. Run the workflow by
-# hand to check another branch.
+# The line is on standby (apisix/README.md#status), so the workflow no longer
+# runs on a schedule. Run it by hand when needed, on any branch.
 name: APISIX nightly
 
 on:
-  schedule:
-    - cron: "41 3 * * *"
   workflow_dispatch:
 
 permissions:

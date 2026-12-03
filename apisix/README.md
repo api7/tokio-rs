@@ -11,6 +11,27 @@ linear series of reviewed patches. Everything in this directory, the
 `apisix-*.yml` workflows and [`.github/README.md`](../.github/README.md) exist
 only in this repository.
 
+## Status
+
+The line is on standby: it is kept as a fallback, and no further work goes
+into it.
+
+- api7/apisix-v4-lab now uses upstream tokio-rs/tokio#8479, the `EventLoop`
+  mode, as its default Tokio host instead of a release of this line, since
+  api7/apisix-v4-lab#75.
+- `apisix-1.54.1-p3` stays as the fallback release. No new release follows
+  for now, and the existing tags are kept as they are.
+- [`apisix-nightly.yml`](../.github/workflows/apisix-nightly.yml) no longer
+  runs on a schedule; run it by hand when needed. Its canary had failed every
+  night because the first external I/O patch conflicts with upstream `master`
+  ([api7/tokio-rs#11](https://github.com/api7/tokio-rs/issues/11)), which was
+  only noise for a line on standby.
+- Known problems of the patches on upstream `master`, such as those of
+  api7/tokio-rs#11, are closed as not planned. If APISIX goes back to this line,
+  reopen them and resolve them in the next [base switch](#switching-the-base).
+- Once a Tokio release ships tokio-rs/tokio#8479, the external I/O patches are
+  archived.
+
 ## Scope
 
 This repository is APISIX's own maintenance line of Tokio: APISIX develops,
@@ -79,7 +100,9 @@ and it runs the runtime in bounded ticks.
 - tokio-rs/tokio#8479 is not the upstream submission of these patches. It is a
   different upstream design: `EventLoop` and `LocalEventLoop`, which the host
   ticks while it watches the epoll file descriptor of Tokio's own I/O driver,
-  so that Tokio keeps registering its sockets itself. APISIX is evaluating it.
+  so that Tokio keeps registering its sockets itself. api7/apisix-v4-lab uses
+  it as its default Tokio host since api7/apisix-v4-lab#75, which put this
+  line on [standby](#status).
   The patches are dropped when APISIX moves to it or to another upstream
   host-driven runtime, or when the base provides an equivalent external I/O
   backend, as their `Drop-When` trailers say.
@@ -226,7 +249,7 @@ kernel test on the runner that upstream's reusable workflow names:
 
 `cargo test` runs the unit, integration and doc tests that upstream runs with
 `cargo nextest run` and `cargo test --doc`. Upstream advisories are left to the
-nightly workflow because they change from day to day.
+nightly workflow, run by hand, because they change from day to day.
 
 miri-test skips the `rt_external_io` tests that cannot run under Miri, and
 the workflow lists them:
@@ -254,8 +277,9 @@ whose patch changes what it covers:
 | `test-parking_lot`, `test-sharded-blocking-queue`, `check-unstable-mt-counters`, `test-unstable-taskdump` | they cover configurations that APISIX does not enable |
 | `check-fuzzing`, `check-spelling`, `check-readme` | they check upstream files that this line does not change |
 
-[`apisix-nightly.yml`](../.github/workflows/apisix-nightly.yml) runs every day
-from the default branch:
+[`apisix-nightly.yml`](../.github/workflows/apisix-nightly.yml) runs only when
+started by hand, on any branch: its daily schedule was removed when the line
+went on [standby](#status).
 
 - **canary** replays the series onto upstream `master` with
   [`canary.sh`](scripts/canary.sh), then checks the tokio crate with all
@@ -347,7 +371,7 @@ git push origin apisix-1.54.1-p1
 
 These settings live outside the repository and need an administrator:
 
-- Default branch: `dev`. The nightly schedule only runs from it.
+- Default branch: `dev`.
 - Branch ruleset for `dev` and `apisix/**`: require a pull request and the
   `APISIX CI passed` check, with no required approval (see
   [Pull requests](#pull-requests)), require linear history, block force
@@ -369,7 +393,7 @@ These settings live outside the repository and need an administrator:
   - `Security Audit` runs `cargo deny check` every day from the default
     branch, and `Pull Request Security Audit` runs it when a manifest changes.
     The cargo deny job checks the same licenses, bans and sources policy on
-    every pull request, and the nightly advisories job checks advisories
-    with the same ignore list, failing on unsound and unmaintained crates as
-    cargo-deny does.
+    every pull request, and the nightly advisories job, run by hand, checks
+    advisories with the same ignore list, failing on unsound and unmaintained
+    crates as cargo-deny does.
   - `Pull Request Labeler` only does anything in tokio-rs/tokio.
